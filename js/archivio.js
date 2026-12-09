@@ -1,7 +1,9 @@
 // Piccolo archivio sul telefono (localStorage): password, ultima copia dei dati, coda dei salvataggi.
 import { CONFIG } from './config.js';
 
-const chiave = (nome) => CONFIG.prefissoArchivio + nome;
+// In modalità demo i dati stanno in uno spazio separato, così non si mescolano mai con quelli veri.
+const demo = new URLSearchParams(location.search).has('demo');
+const chiave = (nome) => CONFIG.prefissoArchivio + (demo ? 'demo:' : '') + nome;
 
 export function leggi(nome, predefinito = null) {
   try {

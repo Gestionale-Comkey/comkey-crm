@@ -1,10 +1,22 @@
-// La scheda in basso con i dettagli di un'attività.
-import { STATI } from './campagne/lettere.js';
+// La scheda in basso con i dettagli di un'attività e i pulsanti della campagna lettere.
+import { STATI, MOTIVO_CON_NOTA } from './campagne/lettere.js';
+import { dataItaliana, oggi } from './date.js';
 
 const scheda = document.getElementById('scheda');
 const contenuto = document.getElementById('scheda-contenuto');
 
-export function apriScheda(a, stato) {
+/**
+ * opzioni: {
+ *   stato, inAttesa (bool), valoriDove, doveScelto, valoriNonConsegnabile,
+ *   bozza: { motiviAperti, altroAperto, nota }   (stato della scelta del motivo, tenuto da app.js)
+ *   alConsegna(dove), alAnnulla(), alCambioDove(dove),
+ *   alApriMotivi(), alScegliAltro(), alNota(testo), alNonConsegnabile(motivo, nota), alAnnullaNonConsegnabile()
+ * }
+ */
+export function apriScheda(a, o) {
+  const scorrimento = scheda.hidden ? 0 : scheda.scrollTop;
+  const notaAttiva = document.activeElement && document.activeElement.id === 'nota-non-consegna';
+
   contenuto.replaceChildren();
   contenuto.append(
     el('h2', 'scheda-nome', a.nome),
@@ -14,13 +26,34 @@ export function apriScheda(a, stato) {
 
   const etichetta = el('p', 'scheda-stato');
   const pallino = el('span', 'pallino');
-  pallino.style.background = STATI[stato].colore;
-  etichetta.append(pallino, document.createTextNode(STATI[stato].etichetta));
+  pallino.style.background = STATI[o.stato].colore;
+  etichetta.append(pallino, document.createTextNode(STATI[o.stato].etichetta));
+  if (o.inAttesa) etichetta.append(el('span', 'in-attesa-scheda', '⏳ da inviare al foglio'));
   contenuto.append(etichetta);
 
+  if (a.consegnata) {
+    contenuto.append(el('p', 'scheda-fatto',
+      '✔ Consegnata ' + (a.dataConsegna === oggi() ? 'oggi' : 'il ' + dataItaliana(a.dataConsegna)) +
+      (a.dove ? ' · ' + a.dove : '')));
+    contenuto.append(bottone('bottone bottone-annulla', '↶  Annulla consegna', o.alAnnulla));
+  } else if (a.nonConsegnabile) {
+    contenuto.append(el('p', 'scheda-non-consegnabile',
+      '⛔ Non consegnabile · ' + a.nonConsegnabile + (a.notaNonConsegna ? ' — ' + a.notaNonConsegna : '')));
+    contenuto.append(bottone('bottone bottone-annulla', '↶  Annulla "non consegnabile"', o.alAnnullaNonConsegnabile));
+    contenuto.append(el('p', 'scheda-domanda', 'Sei riuscito a consegnarla? Dove l\'hai lasciata?'));
+    contenuto.append(scelteDove(o), bottone('bottone bottone-consegna', '✉  Lettera consegnata', () => o.alConsegna(o.doveScelto)));
+  } else {
+    contenuto.append(el('p', 'scheda-domanda', 'Dove l\'hai lasciata?'));
+    contenuto.append(scelteDove(o), bottone('bottone bottone-consegna', '✉  Lettera consegnata', () => o.alConsegna(o.doveScelto)));
+
+    if (!o.bozza.motiviAperti) {
+      contenuto.append(bottone('bottone bottone-non-consegnabile', '⛔  Non consegnabile', o.alApriMotivi));
+    } else {
+      contenuto.append(pannelloMotivi(o));
+    }
+  }
+
   const righe = [
-    ['Consegnata il', dataItaliana(a.dataConsegna)],
-    ['Lasciata', a.dove],
     ['Sollecito dal', dataItaliana(a.dataSollecito)],
     ['Esito', a.esito],
     ['Note', a.note]
@@ -31,14 +64,69 @@ export function apriScheda(a, stato) {
     contenuto.append(dl);
   }
   scheda.hidden = false;
+  scheda.scrollTop = scorrimento;
+
+  // Se stavi scrivendo la nota, il cursore resta dov'era anche quando la scheda si aggiorna.
+  const nota = document.getElementById('nota-non-consegna');
+  if (nota && (notaAttiva || o.bozza.altroAppenaAperto)) {
+    nota.focus();
+    nota.setSelectionRange(nota.value.length, nota.value.length);
+    if (o.bozza.altroAppenaAperto) nota.scrollIntoView({ block: 'center' });
+  }
+}
+
+function scelteDove(o) {
+  const scelte = el('div', 'scelte-dove');
+  scelte.setAttribute('role', 'radiogroup');
+  scelte.setAttribute('aria-label', 'Dove l\'hai lasciata');
+  for (const v of o.valoriDove) {
+    const b = bottone('scelta' + (v === o.doveScelto ? ' scelta-attiva' : ''), v, () => o.alCambioDove(v));
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(v === o.doveScelto));
+    scelte.append(b);
+  }
+  return scelte;
+}
+
+function pannelloMotivi(o) {
+  const box = el('div', 'pannello-motivi');
+  box.append(el('p', 'scheda-domanda', 'Perché non si può consegnare?'));
+  for (const motivo of o.valoriNonConsegnabile) {
+    if (motivo === MOTIVO_CON_NOTA) {
+      box.append(bottone('motivo' + (o.bozza.altroAperto ? ' scelta-attiva' : ''), motivo + '…', o.alScegliAltro));
+    } else {
+      box.append(bottone('motivo', motivo, () => o.alNonConsegnabile(motivo, '')));
+    }
+  }
+  if (o.bozza.altroAperto) {
+    const area = document.createElement('textarea');
+    area.id = 'nota-non-consegna';
+    area.className = 'nota';
+    area.rows = 2;
+    area.maxLength = 500;
+    area.placeholder = 'Scrivi il motivo';
+    area.value = o.bozza.nota || '';
+    area.addEventListener('input', () => {
+      o.alNota(area.value);
+      salva.disabled = !area.value.trim();
+    });
+    const salva = bottone('bottone bottone-salva-motivo', 'Salva come non consegnabile',
+      () => o.alNonConsegnabile(MOTIVO_CON_NOTA, area.value.trim()));
+    salva.disabled = !area.value.trim();
+    box.append(area, salva);
+  }
+  return box;
 }
 
 export function chiudiScheda() {
   scheda.hidden = true;
 }
 
-export function schedaAperta() {
-  return !scheda.hidden;
+function bottone(classe, testo, alClic) {
+  const b = el('button', classe, testo);
+  b.type = 'button';
+  b.addEventListener('click', alClic);
+  return b;
 }
 
 function el(tag, classe, testo) {
@@ -46,11 +134,4 @@ function el(tag, classe, testo) {
   if (classe) e.className = classe;
   if (testo !== undefined) e.textContent = testo;
   return e;
-}
-
-/** "2026-12-09" -> "09/12/2026" */
-export function dataItaliana(t) {
-  if (!t) return '';
-  const [a, m, g] = t.split('-');
-  return g + '/' + m + '/' + a;
 }
