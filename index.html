@@ -41,9 +41,26 @@
           <path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
         </svg>
       </button>
+
+      <!-- Vista elenco -->
+      <section id="vista-elenco" class="vista-elenco" hidden aria-label="Elenco delle attività">
+        <div class="elenco-testa">
+          <input id="cerca" class="cerca" type="search" placeholder="Cerca nome o via…"
+                 autocomplete="off" enterkeyhint="search" aria-label="Cerca per nome o via">
+          <div id="filtri" class="filtri" role="radiogroup" aria-label="Filtra per stato"></div>
+          <p id="elenco-info" class="elenco-info"></p>
+        </div>
+        <ul id="elenco" class="elenco"></ul>
+      </section>
     </main>
 
-    <!-- Scheda dell'attività (si apre toccando un pin) -->
+    <!-- Barra in basso: Mappa / Elenco -->
+    <nav class="navigazione" aria-label="Vista">
+      <button id="vai-mappa" class="nav-voce nav-attiva" type="button" aria-pressed="true">🗺️ Mappa</button>
+      <button id="vai-elenco" class="nav-voce" type="button" aria-pressed="false">☰ Elenco</button>
+    </nav>
+
+    <!-- Scheda dell'attività (si apre toccando un pin o una riga dell'elenco) -->
     <div id="scheda" class="scheda" hidden>
       <button id="scheda-chiudi" class="scheda-chiudi" type="button" aria-label="Chiudi">✕</button>
       <div id="scheda-contenuto"></div>

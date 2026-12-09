@@ -63,6 +63,8 @@ export function apriScheda(a, o) {
     for (const [k, v] of righe) dl.append(el('dt', '', k), el('dd', '', v));
     contenuto.append(dl);
   }
+  // Dall'elenco: pulsante per vedere l'attività sulla mappa (solo se ha le coordinate).
+  if (o.alVediMappa) contenuto.append(bottone('bottone bottone-secondario bottone-vedi-mappa', '🗺️  Vedi sulla mappa', o.alVediMappa));
   scheda.hidden = false;
   scheda.scrollTop = scorrimento;
 

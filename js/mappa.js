@@ -82,8 +82,11 @@ export function evidenzia(id) {
 }
 
 /** Centra la mappa su un punto, avvicinandosi se si è troppo lontani. */
-export function centraSu(lat, lng, zoomMinimo = 17) {
-  mappa.setView([lat, lng], Math.max(mappa.getZoom(), zoomMinimo));
+/** Centra la mappa sul punto; con spazioCopertoSotto lo tiene nella parte visibile sopra la scheda. */
+export function centraSu(lat, lng, zoomMinimo = 17, spazioCopertoSotto = 0) {
+  const zoom = Math.max(mappa.getZoom(), zoomMinimo);
+  const punto = mappa.project([lat, lng], zoom).add([0, spazioCopertoSotto / 2]);
+  mappa.setView(mappa.unproject(punto, zoom), zoom);
 }
 
 // ---------- La mia posizione (pallino blu con cerchio di precisione) ----------

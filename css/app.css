@@ -127,7 +127,7 @@ button { font: inherit; cursor: pointer; }
 .avviso-morbido { background: #eef3fa; color: #24425f; border-bottom-color: #cfdcec; }
 
 .viste { position: relative; flex: 1; min-height: 0; }
-.mappa { position: absolute; inset: 0; }
+.mappa { position: absolute; inset: 0; z-index: 0; } /* tiene i controlli di Leaflet sotto elenco e scheda */
 
 /* ---------- Pin ---------- */
 .pin { background: none; border: 0; }
@@ -301,7 +301,7 @@ button { font: inherit; cursor: pointer; }
 .bottone-posizione {
   position: absolute;
   right: 14px;
-  bottom: calc(30px + var(--basso-sicuro));
+  bottom: 28px;
   width: 64px;
   height: 64px;
   border: 0;
@@ -348,6 +348,100 @@ button { font: inherit; cursor: pointer; }
 .campo-corto { max-width: 160px; }
 .bottone-salva-nuova { margin-top: 10px; min-height: 60px; }
 .bottone-secondario { background: #fff; color: var(--testo); border: 2px solid var(--bordo); }
+
+/* ---------- Barra in basso: Mappa / Elenco ---------- */
+.navigazione {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 8px 10px calc(8px + var(--basso-sicuro));
+  background: #fff;
+  border-top: 1px solid var(--bordo);
+  z-index: 1000;
+}
+.nav-voce {
+  min-height: 52px;
+  border: 2px solid transparent;
+  border-radius: var(--raggio);
+  background: #f2f4f7;
+  color: var(--testo);
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+.nav-attiva { background: #e7eef7; border-color: var(--blu); color: var(--blu); }
+
+/* ---------- Vista elenco ---------- */
+.vista-elenco {
+  position: absolute;
+  inset: 0;
+  z-index: 950;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+}
+.elenco-testa { padding: 10px 12px 0; border-bottom: 1px solid var(--bordo); }
+.cerca {
+  width: 100%;
+  font: inherit;
+  font-size: 1.15rem;
+  padding: 12px 14px;
+  border: 2px solid var(--bordo);
+  border-radius: var(--raggio);
+}
+.cerca:focus { outline: none; border-color: var(--blu); }
+.filtri {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 10px 0 4px;
+  scrollbar-width: none;
+}
+.filtro {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 2px solid var(--bordo);
+  border-radius: 22px;
+  background: #fff;
+  color: var(--testo);
+  font-size: .95rem;
+  white-space: nowrap;
+}
+.filtro .pallino { border-color: transparent; }
+.filtro-attivo { border-color: var(--blu); background: #e7eef7; font-weight: 700; }
+.elenco-info { margin: 4px 0 8px; color: var(--testo-tenue); font-size: .9rem; }
+.elenco {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+.riga {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 72px;
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 1px solid #eee;
+  background: #fff;
+  color: var(--testo);
+  text-align: left;
+}
+.riga:active { background: #f2f4f7; }
+.riga-pallino { width: 18px; height: 18px; border-color: transparent; }
+.riga-corpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.riga-nome { font-weight: 700; font-size: 1.1rem; }
+.riga-dettaglio { color: var(--testo-tenue); font-size: .95rem; }
+.riga-stato { font-size: .9rem; }
+.riga-distanza { flex: none; color: var(--blu); font-weight: 600; font-size: .95rem; }
+.elenco-vuoto { padding: 24px 16px; color: var(--testo-tenue); text-align: center; }
+.bottone-vedi-mappa { margin-top: 14px; }
 
 /* Il riconoscimento di OpenStreetMap resta visibile ma piccolo */
 .leaflet-control-attribution { font-size: 11px; }

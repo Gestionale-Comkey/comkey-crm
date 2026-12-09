@@ -12,6 +12,7 @@ import {
 import { apriScheda, chiudiScheda, apriNuova, riempiIndirizzo } from './scheda.js';
 import { impostaPosizione, seguiPosizione, ultimaPosizione } from './posizione.js';
 import { suggerisciIndirizzo } from './indirizzo.js';
+import { disegnaElenco } from './elenco.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -127,6 +128,7 @@ function ridisegna() {
   disegnaPin(tutte, (a) => STATI[statoDi(a)].colore, apri);
   evidenzia(selezionata);
   aggiornaContatori(tutte);
+  if (vista === 'elenco') ridisegnaElenco();
   if (selezionata) {
     if (dati.trova(selezionata)) mostraScheda(selezionata);
     else chiudi();
@@ -163,6 +165,7 @@ function mostraInAttesa(numero) {
   b.hidden = numero === 0;
   b.textContent = '⏳ ' + numero + ' da inviare';
   if (numero === 0 && $('avviso').textContent.startsWith('Senza connessione')) mostraAvviso('');
+  if (vista === 'elenco') ridisegnaElenco();
   if (selezionata) mostraScheda(selezionata);
 }
 
@@ -241,7 +244,10 @@ function mostraScheda(id) {
     },
     alAnnullaNonConsegnabile() {
       salva(id, { nonConsegnabile: '', notaNonConsegna: '' });
-    }
+    },
+    alVediMappa: vista === 'elenco' && typeof a.lat === 'number' && typeof a.lng === 'number'
+      ? () => { mostraVista('mappa'); centraSu(a.lat, a.lng, 18, $('scheda').offsetHeight); }
+      : null
   });
 }
 
@@ -332,6 +338,46 @@ $('bottone-posizione').addEventListener('click', () => {
   }
   seguiPosizione();
 });
+
+// ---------- Vista elenco ----------
+let vista = 'mappa';
+let filtro = 'tutte';
+
+function mostraVista(v) {
+  if (nuova) annullaNuova(); // passando all'elenco si lascia perdere l'inserimento in corso
+  vista = v;
+  $('vista-elenco').hidden = v !== 'elenco';
+  $('bottone-posizione').hidden = v !== 'mappa';
+  for (const [id, quale] of [['vai-mappa', 'mappa'], ['vai-elenco', 'elenco']]) {
+    $(id).classList.toggle('nav-attiva', v === quale);
+    $(id).setAttribute('aria-pressed', String(v === quale));
+  }
+  if (v === 'elenco') ridisegnaElenco();
+  if (selezionata) mostraScheda(selezionata); // aggiorna il pulsante "Vedi sulla mappa"
+}
+
+function ridisegnaElenco() {
+  const attese = coda.inAttesa();
+  disegnaElenco({
+    attivita: dati.elenco(),
+    statoDi,
+    filtro,
+    cerca: $('cerca').value,
+    posizione: ultimaPosizione(),
+    inAttesa: (id) => attese.some((op) => (op.azione === 'nuova' ? op.dati.attivita.id : op.dati.id) === id),
+    alFiltro(chiave) {
+      filtro = chiave;
+      ridisegnaElenco();
+    },
+    alTocco: apri
+  });
+}
+
+$('vai-mappa').addEventListener('click', () => mostraVista('mappa'));
+$('vai-elenco').addEventListener('click', () => mostraVista('elenco'));
+$('cerca').addEventListener('input', ridisegnaElenco);
+// "Cerca" sulla tastiera chiude la tastiera, così vedi tutto l'elenco
+$('cerca').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('cerca').blur(); });
 
 // ---------- Pulsanti e eventi ----------
 $('scheda-chiudi').addEventListener('click', () => (nuova ? annullaNuova() : chiudi()));
