@@ -395,6 +395,30 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+// ---------- Avvio senza rete e aggiornamenti (service worker) ----------
+let nuovaVersione = false;
+
+function ricaricaSeLibero() {
+  if (!nuovaVersione) return;
+  const occupato = !$('scheda').hidden || nuova ||
+    ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
+  // Con la scheda aperta o mentre scrivi non ricarico: aspetto che tu chiuda o esca dall'app.
+  if (!occupato || document.visibilityState === 'hidden') location.reload();
+}
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  let attesa = null;
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data?.tipo !== 'nuova-versione') return;
+    nuovaVersione = true;
+    clearTimeout(attesa); // arrivano più avvisi insieme (uno per file): ricarico una volta sola
+    attesa = setTimeout(ricaricaSeLibero, 1500);
+  });
+  setInterval(ricaricaSeLibero, 5000);
+  document.addEventListener('visibilitychange', ricaricaSeLibero);
+}
+
 // ---------- Partenza ----------
 if (modoDemo() || leggi('password')) avviaApp();
 else mostraAccesso();
