@@ -6,8 +6,12 @@ import { oggi, dataItaliana } from './date.js';
 import { STATI, statoLettera } from './campagne/lettere.js';
 import * as dati from './dati.js';
 import * as coda from './coda.js';
-import { creaMappa, disegnaPin, evidenzia } from './mappa.js';
-import { apriScheda, chiudiScheda } from './scheda.js';
+import {
+  creaMappa, disegnaPin, evidenzia, centraSu, mostraPosizione, mettiSegnaposto, togliSegnaposto
+} from './mappa.js';
+import { apriScheda, chiudiScheda, apriNuova, riempiIndirizzo } from './scheda.js';
+import { impostaPosizione, seguiPosizione, ultimaPosizione } from './posizione.js';
+import { suggerisciIndirizzo } from './indirizzo.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -59,7 +63,13 @@ function avviaApp() {
   $('accesso').hidden = true;
   $('app').hidden = false;
   if (!mappaPronta) {
-    creaMappa($('mappa'), { alToccoVuoto: chiudi });
+    creaMappa($('mappa'), {
+      alToccoVuoto(lat, lng) {
+        if (nuova) spostaNuova(lat, lng); // durante l'inserimento un tocco sposta il segnaposto
+        else chiudi();
+      },
+      alPressioneLunga: iniziaNuova
+    });
     mappaPronta = true;
   }
   // Prima mostra subito l'ultima copia salvata sul telefono, poi aggiorna dal foglio.
@@ -140,7 +150,9 @@ function aggiornaContatori(tutte) {
     box.append(voce);
   }
   const senzaCoordinate = tutte.filter((a) => typeof a.lat !== 'number' || typeof a.lng !== 'number').length;
-  if (senzaCoordinate && $('avviso').hidden) {
+  if (!tutte.length && $('avviso').hidden) {
+    mostraAvviso('Per aggiungere un\'attività tieni premuto il dito sul punto giusto della mappa.', true);
+  } else if (senzaCoordinate && $('avviso').hidden) {
     mostraAvviso(senzaCoordinate + (senzaCoordinate === 1 ? ' attività non ha' : ' attività non hanno') +
       ' le coordinate e non compare sulla mappa.', true);
   }
@@ -169,7 +181,7 @@ function nuovaBozza() {
 }
 
 function apri(id) {
-  if (!dati.trova(id)) return;
+  if (nuova || !dati.trova(id)) return; // mentre inserisci una nuova attività i pin non si aprono
   if (id !== selezionata) bozza = nuovaBozza();
   selezionata = id;
   evidenzia(id);
@@ -190,7 +202,7 @@ function mostraScheda(id) {
   if (!valori.includes(dove)) dove = valori[0];
   apriScheda(a, {
     stato: statoDi(a),
-    inAttesa: coda.inAttesa().some((op) => op.dati.id === id),
+    inAttesa: coda.inAttesa().some((op) => (op.azione === 'nuova' ? op.dati.attivita.id : op.dati.id) === id),
     valoriDove: valori,
     doveScelto: dove,
     valoriNonConsegnabile: dati.valoriNonConsegnabile(),
@@ -238,8 +250,91 @@ function salva(id, campi) {
   dati.modificaLocale(op); // si vede subito, anche senza campo
 }
 
+// ---------- Nuova attività (pressione lunga sulla mappa) ----------
+let nuova = null; // { lat, lng } mentre il modulo è aperto
+
+function iniziaNuova(lat, lng) {
+  if (nuova) { // già aperto: la pressione lunga sposta solo il segnaposto
+    spostaNuova(lat, lng);
+    return;
+  }
+  selezionata = null;
+  bozza = nuovaBozza();
+  evidenzia(null);
+  nuova = { lat, lng };
+  apriNuova({ alSalva: salvaNuova, alAnnulla: annullaNuova });
+  mettiSegnaposto(lat, lng, spostaNuova, $('scheda').offsetHeight); // visibile sopra il modulo
+  if (navigator.vibrate) navigator.vibrate(30);
+  cercaIndirizzo();
+}
+
+function spostaNuova(lat, lng) {
+  nuova = { lat, lng };
+  mettiSegnaposto(lat, lng, spostaNuova);
+  cercaIndirizzo();
+}
+
+let ricercaIndirizzo = 0;
+async function cercaIndirizzo() {
+  const numero = ++ricercaIndirizzo;
+  const { lat, lng } = nuova;
+  riempiIndirizzo(null, 'Cerco l\'indirizzo…');
+  const trovato = await suggerisciIndirizzo(lat, lng);
+  if (numero !== ricercaIndirizzo || !nuova) return; // nel frattempo hai spostato il segnaposto o chiuso
+  riempiIndirizzo(trovato, trovato ? 'Indirizzo suggerito dalla mappa: controllalo.' : 'Indirizzo non trovato: scrivilo tu.');
+}
+
+function salvaNuova({ nome, via, civico }) {
+  const casuale = crypto.getRandomValues(new Uint8Array(8));
+  const id = 'a' + Array.from(casuale, (b) => b.toString(16).padStart(2, '0')).join('').slice(0, 11);
+  const attivita = {
+    id, nome, via, civico,
+    lat: Math.round(nuova.lat * 1e6) / 1e6,
+    lng: Math.round(nuova.lng * 1e6) / 1e6
+  };
+  const op = coda.aggiungi('nuova', { attivita });
+  annullaNuova();
+  dati.modificaLocale(op);
+  apri(id); // così puoi segnare subito la consegna
+}
+
+function annullaNuova() {
+  nuova = null;
+  ricercaIndirizzo++;
+  togliSegnaposto();
+  chiudiScheda();
+}
+
+// ---------- La mia posizione ----------
+let centraAlProssimo = false;
+impostaPosizione({
+  alPosizione(lat, lng, precisione) {
+    mostraPosizione(lat, lng, precisione);
+    if (centraAlProssimo) {
+      centraAlProssimo = false;
+      centraSu(lat, lng);
+      $('bottone-posizione').classList.remove('cerca');
+    }
+  },
+  alErrore(messaggio) {
+    centraAlProssimo = false;
+    $('bottone-posizione').classList.remove('cerca');
+    mostraAvviso(messaggio);
+  }
+});
+
+$('bottone-posizione').addEventListener('click', () => {
+  const p = ultimaPosizione();
+  if (p) centraSu(p.lat, p.lng);
+  else {
+    centraAlProssimo = true;
+    $('bottone-posizione').classList.add('cerca');
+  }
+  seguiPosizione();
+});
+
 // ---------- Pulsanti e eventi ----------
-$('scheda-chiudi').addEventListener('click', chiudi);
+$('scheda-chiudi').addEventListener('click', () => (nuova ? annullaNuova() : chiudi()));
 $('bottone-aggiorna').addEventListener('click', () => {
   coda.elabora();
   ricarica();

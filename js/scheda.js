@@ -122,6 +122,72 @@ export function chiudiScheda() {
   scheda.hidden = true;
 }
 
+// ---------- Modulo "Nuova attività" ----------
+
+/** opzioni: { alSalva({ nome, via, civico }), alAnnulla() } */
+export function apriNuova(o) {
+  contenuto.replaceChildren();
+  const modulo = document.createElement('form');
+  modulo.className = 'modulo-nuova';
+  modulo.noValidate = true;
+  modulo.append(
+    el('h2', 'scheda-nome', 'Nuova attività'),
+    el('p', 'suggerimento', 'Il segnaposto blu si può trascinare, oppure tocca la mappa per spostarlo.')
+  );
+
+  const nome = campo(modulo, 'nuova-nome', 'Nome dell\'attività', { obbligatorio: true, invio: 'next' });
+  const via = campo(modulo, 'nuova-via', 'Via', { invio: 'next' });
+  const civico = campo(modulo, 'nuova-civico', 'Civico', { invio: 'done' });
+  civico.classList.add('campo-corto');
+  modulo.append(el('p', 'suggerimento', ''));
+  modulo.lastChild.id = 'stato-indirizzo';
+
+  const salva = el('button', 'bottone bottone-primario bottone-salva-nuova', 'Salva attività');
+  salva.type = 'submit';
+  salva.disabled = true;
+  nome.addEventListener('input', () => { salva.disabled = !nome.value.trim(); });
+  const annulla = el('button', 'bottone bottone-secondario', 'Annulla');
+  annulla.type = 'button';
+  annulla.addEventListener('click', o.alAnnulla);
+  modulo.append(salva, annulla);
+
+  modulo.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!nome.value.trim()) { nome.focus(); return; }
+    o.alSalva({ nome: nome.value.trim(), via: via.value.trim(), civico: civico.value.trim() });
+  });
+
+  contenuto.append(modulo);
+  scheda.hidden = false;
+  scheda.scrollTop = 0;
+  nome.focus();
+}
+
+/** Scrive l'indirizzo suggerito, ma solo nei campi che non hai già toccato tu. */
+export function riempiIndirizzo(suggerito, stato) {
+  const avviso = document.getElementById('stato-indirizzo');
+  if (avviso) avviso.textContent = stato || '';
+  if (!suggerito) return;
+  for (const [id, valore] of [['nuova-via', suggerito.via], ['nuova-civico', suggerito.civico]]) {
+    const input = document.getElementById(id);
+    if (input && !input.dataset.toccato) input.value = valore;
+  }
+}
+
+function campo(modulo, id, etichetta, { obbligatorio = false, invio = 'next' } = {}) {
+  const label = el('label', 'etichetta-campo', etichetta + (obbligatorio ? ' *' : ''));
+  label.htmlFor = id;
+  const input = document.createElement('input');
+  input.id = id;
+  input.type = 'text';
+  input.className = 'campo';
+  input.autocomplete = 'off';
+  input.enterKeyHint = invio;
+  input.addEventListener('input', () => { input.dataset.toccato = '1'; });
+  modulo.append(label, input);
+  return input;
+}
+
 function bottone(classe, testo, alClic) {
   const b = el('button', classe, testo);
   b.type = 'button';
