@@ -90,7 +90,7 @@ function applica(op) {
     if (!trova(op.dati.attivita.id)) {
       stato.attivita.push({
         categoria: '', via: '', civico: '', consegnata: false, dataConsegna: '', dove: '',
-        nonConsegnabile: '', notaNonConsegna: '', dataSollecito: '', esito: '', note: '', riga: null,
+        nonConsegnabile: '', notaNonConsegna: '', dataSollecito: '', esito: '', note: '', zona: '', riga: null,
         ...op.dati.attivita
       });
     }

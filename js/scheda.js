@@ -22,7 +22,8 @@ export function apriScheda(a, o) {
     el('h2', 'scheda-nome', a.nome),
     el('p', 'scheda-indirizzo', [a.via, a.civico].filter(Boolean).join(' ') || 'Indirizzo non indicato')
   );
-  if (a.categoria) contenuto.append(el('p', 'scheda-categoria', a.categoria));
+  const categoriaZona = [a.categoria, a.zona].filter(Boolean).join(' · ');
+  if (categoriaZona) contenuto.append(el('p', 'scheda-categoria', categoriaZona));
 
   const etichetta = el('p', 'scheda-stato');
   const pallino = el('span', 'pallino');

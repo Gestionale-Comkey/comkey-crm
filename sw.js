@@ -17,12 +17,14 @@ const GIORNI_RIQUADRI = 7;
 const FILE_APP = [
   './', 'manifest.webmanifest', 'css/app.css', 'icone/icona-192.png', 'icone/icona-512.png',
   'js/app.js', 'js/api.js', 'js/archivio.js', 'js/coda.js', 'js/config.js', 'js/date.js', 'js/dati.js',
-  'js/demo.js', 'js/elenco.js', 'js/indirizzo.js', 'js/mappa.js', 'js/posizione.js', 'js/scheda.js',
-  'js/campagne/lettere.js'
+  'js/demo.js', 'js/elenco.js', 'js/filtri.js', 'js/indirizzo.js', 'js/mappa.js', 'js/posizione.js',
+  'js/scheda.js', 'js/campagne/lettere.js'
 ];
 const LIBRERIE = [
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
-  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
+  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
+  'https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css',
+  'https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js'
 ];
 
 self.addEventListener('install', (e) => {

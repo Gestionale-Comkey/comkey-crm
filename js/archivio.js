@@ -2,8 +2,11 @@
 import { CONFIG } from './config.js';
 
 // In modalità demo i dati stanno in uno spazio separato, così non si mescolano mai con quelli veri.
-const demo = new URLSearchParams(location.search).has('demo');
-const chiave = (nome) => CONFIG.prefissoArchivio + (demo ? 'demo:' : '') + nome;
+// La demo grande (?demo=1500) ha uno spazio suo, separato dalla demo piccola (?demo).
+const parametri = new URLSearchParams(location.search);
+const demo = parametri.has('demo');
+const spazioDemo = demo ? 'demo:' + (Number(parametri.get('demo')) > 0 ? parametri.get('demo') + ':' : '') : '';
+const chiave = (nome) => CONFIG.prefissoArchivio + spazioDemo + nome;
 
 export function leggi(nome, predefinito = null) {
   try {

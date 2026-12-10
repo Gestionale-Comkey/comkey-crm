@@ -24,7 +24,16 @@ export function creaMappa(elemento, { alToccoVuoto, alPressioneLunga }) {
     attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
   }).addTo(mappa);
 
-  livelloPin = L.layerGroup().addTo(mappa);
+  // Pin raggruppati quando la mappa è lontana (con 1.500 attività resta veloce anche sul telefono).
+  // Da vicino (zoom 17, livello strada) il raggruppamento si spegne: si vede ogni pin col suo colore.
+  livelloPin = L.markerClusterGroup({
+    disableClusteringAtZoom: 17,
+    maxClusterRadius: 60,
+    showCoverageOnHover: false,
+    spiderfyOnMaxZoom: false,
+    chunkedLoading: true,
+    iconCreateFunction: iconaGruppo
+  }).addTo(mappa);
 
   // Ricorda dove stavi guardando, così alla prossima apertura riparti da lì.
   mappa.on('moveend', () => {
@@ -44,44 +53,101 @@ export function creaMappa(elemento, { alToccoVuoto, alPressioneLunga }) {
   return mappa;
 }
 
+/** Bolla di un gruppo: quante attività contiene. Verde se sono tutte già fatte. */
+function iconaGruppo(gruppo) {
+  const pin = gruppo.getAllChildMarkers();
+  const daFare = pin.filter((p) => !p.options.fatta).length;
+  const lato = pin.length < 10 ? 40 : pin.length < 100 ? 48 : 56;
+  return L.divIcon({
+    className: 'gruppo' + (daFare === 0 ? ' gruppo-fatto' : ''),
+    html: '<span>' + pin.length + '</span>',
+    iconSize: [lato, lato]
+  });
+}
+
+function iconaPin(colore, evidenziato) {
+  return L.divIcon({
+    className: 'pin' + (evidenziato ? ' pin-evidenziato' : ''),
+    html: '<span class="pin-punto" style="background:' + colore + '"></span>',
+    iconSize: [44, 44], // area di tocco grande, il pallino dentro è più piccolo
+    iconAnchor: [22, 22]
+  });
+}
+
+let alToccoPin = () => {};
+
+function creaPin(a, colore, fatta) {
+  const pin = L.marker([a.lat, a.lng], {
+    icon: iconaPin(colore, a.id === idEvidenziato),
+    title: a.nome,
+    alt: a.nome,
+    fatta
+  });
+  pin.on('click', (e) => {
+    L.DomEvent.stopPropagation(e);
+    alToccoPin(a.id);
+  });
+  return pin;
+}
+
 /**
- * Disegna un pin per ogni attività con coordinate.
- * coloreDi(attivita) -> colore del pin; alTocco(id) quando si tocca un pin.
+ * Disegna un pin per ogni attività con coordinate. Ridisegna solo quello che è cambiato
+ * (dopo una consegna cambia un pin, non 1.500).
+ * o: { coloreDi(a) -> colore, fattaDi(a) -> true se non c'è più niente da fare, alTocco(id) }
  */
-export function disegnaPin(attivita, coloreDi, alTocco) {
-  livelloPin.clearLayers();
-  pinPerId.clear();
+export function disegnaPin(attivita, o) {
+  alToccoPin = o.alTocco;
+  const visti = new Set();
+  const nuovi = [];
+  const daTogliere = [];
+  const cambiati = [];
   for (const a of attivita) {
     if (typeof a.lat !== 'number' || typeof a.lng !== 'number') continue;
-    const pin = L.marker([a.lat, a.lng], {
-      icon: L.divIcon({
-        className: 'pin' + (a.id === idEvidenziato ? ' pin-evidenziato' : ''),
-        html: '<span class="pin-punto" style="background:' + coloreDi(a) + '"></span>',
-        iconSize: [44, 44], // area di tocco grande, il pallino dentro è più piccolo
-        iconAnchor: [22, 22]
-      }),
-      title: a.nome,
-      alt: a.nome
-    });
-    pin.on('click', (e) => {
-      L.DomEvent.stopPropagation(e);
-      alTocco(a.id);
-    });
-    pin.addTo(livelloPin);
-    pinPerId.set(a.id, pin);
+    visti.add(a.id);
+    const colore = o.coloreDi(a);
+    const fatta = o.fattaDi(a);
+    const c = pinPerId.get(a.id);
+    if (c && c.lat === a.lat && c.lng === a.lng && c.nome === a.nome) {
+      if (c.colore !== colore || c.pin.options.fatta !== fatta) {
+        c.colore = colore;
+        c.pin.options.fatta = fatta;
+        c.pin.setIcon(iconaPin(colore, a.id === idEvidenziato));
+        cambiati.push(c.pin);
+      }
+      continue;
+    }
+    if (c) daTogliere.push(c.pin); // spostata o rinominata: rifaccio il pin
+    const pin = creaPin(a, colore, fatta);
+    pinPerId.set(a.id, { pin, colore, lat: a.lat, lng: a.lng, nome: a.nome });
+    nuovi.push(pin);
   }
+  for (const [id, c] of pinPerId) {
+    if (!visti.has(id)) {
+      daTogliere.push(c.pin);
+      pinPerId.delete(id);
+    }
+  }
+  if (daTogliere.length) livelloPin.removeLayers(daTogliere);
+  if (nuovi.length) livelloPin.addLayers(nuovi);
+  if (cambiati.length) livelloPin.refreshClusters(cambiati);
 }
 
 /** Evidenzia il pin dell'attività aperta (null = nessuno). */
 export function evidenzia(id) {
   idEvidenziato = id;
-  for (const [pid, pin] of pinPerId) {
-    const el = pin.getElement();
+  for (const [pid, { pin }] of pinPerId) {
+    const el = pin.getElement(); // null se il pin è dentro un gruppo
     if (el) el.classList.toggle('pin-evidenziato', pid === id);
   }
 }
 
-/** Centra la mappa su un punto, avvicinandosi se si è troppo lontani. */
+/** Sposta e avvicina la mappa in modo da vedere tutte queste attività (es. dopo aver scelto una zona). */
+export function inquadra(attivita) {
+  const punti = attivita.filter((a) => typeof a.lat === 'number' && typeof a.lng === 'number').map((a) => [a.lat, a.lng]);
+  if (!punti.length) return;
+  mappa.fitBounds(L.latLngBounds(punti), { padding: [30, 30], maxZoom: 17 });
+}
+
 /** Centra la mappa sul punto; con spazioCopertoSotto lo tiene nella parte visibile sopra la scheda. */
 export function centraSu(lat, lng, zoomMinimo = 17, spazioCopertoSotto = 0) {
   const zoom = Math.max(mappa.getZoom(), zoomMinimo);

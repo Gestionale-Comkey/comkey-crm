@@ -28,7 +28,9 @@ function testoDistanza(m) {
 /**
  * Disegna l'elenco.
  * o: { attivita, statoDi(a), filtro ('tutte' o chiave di STATI), cerca, posizione ({lat,lng} o null),
- *      inAttesa(id) -> bool, alFiltro(chiave), alTocco(id) }
+ *      inAttesa(id) -> bool, alFiltro(chiave), alTocco(id),
+ *      limite (quante righe mostrare), alMostraAltre() }
+ * Con 1.500 attività disegnarle tutte rallenterebbe il telefono: se ne mostrano "limite" alla volta.
  */
 export function disegnaElenco(o) {
   // Filtri con il numero di attività per stato
@@ -86,7 +88,8 @@ export function disegnaElenco(o) {
     return;
   }
 
-  for (const { a, d } of righe) {
+  const limite = o.limite || righe.length;
+  for (const { a, d } of righe.slice(0, limite)) {
     const stato = o.statoDi(a);
     const li = document.createElement('li');
     const b = document.createElement('button');
@@ -105,7 +108,8 @@ export function disegnaElenco(o) {
     nome.textContent = a.nome;
     const indirizzo = document.createElement('span');
     indirizzo.className = 'riga-dettaglio';
-    indirizzo.textContent = [a.via, a.civico].filter(Boolean).join(' ') || 'Indirizzo non indicato';
+    indirizzo.textContent = ([a.via, a.civico].filter(Boolean).join(' ') || 'Indirizzo non indicato') +
+      (a.zona ? ' · ' + a.zona : '');
     const dettaglio = document.createElement('span');
     dettaglio.className = 'riga-dettaglio riga-stato';
     dettaglio.textContent = descriviStato(a, stato) + (o.inAttesa(a.id) ? ' · ⏳ da inviare' : '') +
@@ -120,6 +124,17 @@ export function disegnaElenco(o) {
       b.append(km);
     }
     li.append(b);
+    lista.append(li);
+  }
+
+  if (righe.length > limite) {
+    const li = document.createElement('li');
+    const altre = document.createElement('button');
+    altre.type = 'button';
+    altre.className = 'bottone bottone-secondario bottone-altre';
+    altre.textContent = 'Mostra altre ' + Math.min(100, righe.length - limite) + ' (ne restano ' + (righe.length - limite) + ')';
+    altre.addEventListener('click', o.alMostraAltre);
+    li.append(altre);
     lista.append(li);
   }
 }

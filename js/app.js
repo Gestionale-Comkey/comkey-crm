@@ -7,12 +7,13 @@ import { STATI, statoLettera } from './campagne/lettere.js';
 import * as dati from './dati.js';
 import * as coda from './coda.js';
 import {
-  creaMappa, disegnaPin, evidenzia, centraSu, mostraPosizione, mettiSegnaposto, togliSegnaposto
+  creaMappa, disegnaPin, evidenzia, centraSu, inquadra, mostraPosizione, mettiSegnaposto, togliSegnaposto
 } from './mappa.js';
 import { apriScheda, chiudiScheda, apriNuova, riempiIndirizzo } from './scheda.js';
 import { impostaPosizione, seguiPosizione, ultimaPosizione } from './posizione.js';
 import { suggerisciIndirizzo } from './indirizzo.js';
 import { disegnaElenco } from './elenco.js';
+import { applicaFiltri, disegnaFiltri } from './filtri.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -125,9 +126,19 @@ dati.alCambio(ridisegna);
 
 function ridisegna() {
   const tutte = dati.elenco();
-  disegnaPin(tutte, (a) => STATI[statoDi(a)].colore, apri);
+  const filtrate = applicaFiltri(tutte);
+  disegnaFiltri(tutte, () => {
+    limiteElenco = PASSO_ELENCO;
+    ridisegna();
+    inquadra(applicaFiltri(dati.elenco())); // la mappa va dove sono le attività filtrate
+  });
+  disegnaPin(filtrate, {
+    coloreDi: (a) => STATI[statoDi(a)].colore,
+    fattaDi: (a) => ['consegnata', 'nonconsegnabile'].includes(statoDi(a)),
+    alTocco: apri
+  });
   evidenzia(selezionata);
-  aggiornaContatori(tutte);
+  aggiornaContatori(filtrate, tutte);
   if (vista === 'elenco') ridisegnaElenco();
   if (selezionata) {
     if (dati.trova(selezionata)) mostraScheda(selezionata);
@@ -135,10 +146,11 @@ function ridisegna() {
   }
 }
 
-function aggiornaContatori(tutte) {
+/** Contatori in alto: contano solo le attività che passano i filtri di zona e categoria. */
+function aggiornaContatori(filtrate, tutte) {
   const conteggio = {};
   for (const chiave of Object.keys(STATI)) conteggio[chiave] = 0;
-  for (const a of tutte) conteggio[statoDi(a)]++;
+  for (const a of filtrate) conteggio[statoDi(a)]++;
   const box = $('contatori');
   box.replaceChildren();
   for (const chiave of Object.keys(STATI)) {
@@ -342,6 +354,8 @@ $('bottone-posizione').addEventListener('click', () => {
 // ---------- Vista elenco ----------
 let vista = 'mappa';
 let filtro = 'tutte';
+const PASSO_ELENCO = 100;      // righe mostrate alla volta nell'elenco
+let limiteElenco = PASSO_ELENCO;
 
 function mostraVista(v) {
   if (nuova) annullaNuova(); // passando all'elenco si lascia perdere l'inserimento in corso
@@ -358,24 +372,34 @@ function mostraVista(v) {
 
 function ridisegnaElenco() {
   const attese = coda.inAttesa();
+  const idInAttesa = new Set(attese.map((op) => (op.azione === 'nuova' ? op.dati.attivita.id : op.dati.id)));
   disegnaElenco({
-    attivita: dati.elenco(),
+    attivita: applicaFiltri(dati.elenco()),
     statoDi,
     filtro,
     cerca: $('cerca').value,
     posizione: ultimaPosizione(),
-    inAttesa: (id) => attese.some((op) => (op.azione === 'nuova' ? op.dati.attivita.id : op.dati.id) === id),
+    inAttesa: (id) => idInAttesa.has(id),
     alFiltro(chiave) {
       filtro = chiave;
+      limiteElenco = PASSO_ELENCO;
       ridisegnaElenco();
     },
-    alTocco: apri
+    alTocco: apri,
+    limite: limiteElenco,
+    alMostraAltre() {
+      limiteElenco += PASSO_ELENCO;
+      ridisegnaElenco();
+    }
   });
 }
 
 $('vai-mappa').addEventListener('click', () => mostraVista('mappa'));
 $('vai-elenco').addEventListener('click', () => mostraVista('elenco'));
-$('cerca').addEventListener('input', ridisegnaElenco);
+$('cerca').addEventListener('input', () => {
+  limiteElenco = PASSO_ELENCO;
+  ridisegnaElenco();
+});
 // "Cerca" sulla tastiera chiude la tastiera, così vedi tutto l'elenco
 $('cerca').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('cerca').blur(); });
 
