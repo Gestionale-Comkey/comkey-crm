@@ -34,7 +34,8 @@ const CENTRI = [
   { nome: 'Rastellino', lat: 44.6333495, lng: 11.0977803 },
   { nome: 'Recovato', lat: 44.6383523, lng: 11.0631631 },
   { nome: 'Panzano', lat: 44.6209385, lng: 11.0405308 },
-  { nome: 'Gaggio in Piano', lat: 44.6348180, lng: 11.0131193 }
+  { nome: 'Gaggio in Piano', lat: 44.6348180, lng: 11.0131193 },
+  { nome: 'San Cesario sul Panaro', lat: 44.5611362, lng: 11.0332180 }
 ];
 
 function zonaVicina(lat, lng) {
