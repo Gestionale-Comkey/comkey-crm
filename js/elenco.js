@@ -21,6 +21,9 @@ function distanza(lat1, lng1, lat2, lng2) {
   return 2 * r * Math.asin(Math.sqrt(a));
 }
 
+/** 1500 -> "1.500" */
+const migliaia = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+
 function testoDistanza(m) {
   return m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km';
 }
@@ -38,24 +41,9 @@ export function disegnaElenco(o) {
   for (const k of Object.keys(STATI)) conteggio[k] = 0;
   for (const a of o.attivita) conteggio[o.statoDi(a)]++;
 
+  // Il filtro per stato ora è il menu "Stato" in alto: i bottoncini non servono più.
   filtri.replaceChildren();
-  for (const [chiave, etichetta, colore] of [['tutte', 'Tutte', null],
-    ...Object.entries(STATI).map(([k, s]) => [k, s.etichetta, s.colore])]) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'filtro' + (o.filtro === chiave ? ' filtro-attivo' : '');
-    b.setAttribute('role', 'radio');
-    b.setAttribute('aria-checked', String(o.filtro === chiave));
-    if (colore) {
-      const p = document.createElement('span');
-      p.className = 'pallino';
-      p.style.background = colore;
-      b.append(p);
-    }
-    b.append(document.createTextNode(etichetta + ' ' + conteggio[chiave]));
-    b.addEventListener('click', () => o.alFiltro(chiave));
-    filtri.append(b);
-  }
+  filtri.hidden = true;
 
   // Filtro + ricerca
   const testo = normalizza(o.cerca);
@@ -74,7 +62,7 @@ export function disegnaElenco(o) {
   }
 
   info.textContent = righe.length === 0 ? '' :
-    righe.length + ' attività' +
+    migliaia(righe.length) + ' attività' +
     (o.posizione ? ' · le più vicine per prime' : ' · in ordine alfabetico');
 
   lista.replaceChildren();
@@ -112,7 +100,7 @@ export function disegnaElenco(o) {
       (a.zona ? ' · ' + a.zona : '');
     const dettaglio = document.createElement('span');
     dettaglio.className = 'riga-dettaglio riga-stato';
-    dettaglio.textContent = descriviStato(a, stato) + (o.inAttesa(a.id) ? ' · ⏳ da inviare' : '') +
+    dettaglio.textContent = descriviStato(a, stato) + (o.inAttesa(a.id) ? ' · da inviare' : '') +
       (conPosizione(a) ? '' : ' · senza posizione');
     corpo.append(nome, indirizzo, dettaglio);
 
@@ -142,6 +130,6 @@ export function disegnaElenco(o) {
 function descriviStato(a, stato) {
   if (stato === 'sollecito') return 'Da sollecitare dal ' + dataItaliana(a.dataSollecito);
   if (stato === 'consegnata') return 'Consegnata il ' + dataItaliana(a.dataConsegna) + (a.dove ? ' · ' + a.dove : '');
-  if (stato === 'nonconsegnabile') return 'Non consegnabile · ' + a.nonConsegnabile;
+  if (stato === 'nonconsegnabile') return 'Impossibile · ' + a.nonConsegnabile;
   return 'Da fare';
 }

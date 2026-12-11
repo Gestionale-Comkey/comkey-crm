@@ -13,7 +13,8 @@ import { apriScheda, chiudiScheda, apriNuova, riempiIndirizzo } from './scheda.j
 import { impostaPosizione, seguiPosizione, ultimaPosizione } from './posizione.js';
 import { suggerisciIndirizzo } from './indirizzo.js';
 import { disegnaElenco } from './elenco.js';
-import { applicaFiltri, disegnaFiltri } from './filtri.js';
+import { applicaFiltri, applicaStato, disegnaFiltri } from './filtri.js';
+import { icona } from './icone.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -130,11 +131,11 @@ function ridisegna() {
   disegnaFiltri(tutte, () => {
     limiteElenco = PASSO_ELENCO;
     ridisegna();
-    inquadra(applicaFiltri(dati.elenco())); // la mappa va dove sono le attività filtrate
+    inquadra(applicaStato(applicaFiltri(dati.elenco()), statoDi)); // la mappa va dove sono le attività filtrate
   });
-  disegnaPin(filtrate, {
+  disegnaPin(applicaStato(filtrate, statoDi), {
     coloreDi: (a) => STATI[statoDi(a)].colore,
-    fattaDi: (a) => ['consegnata', 'nonconsegnabile'].includes(statoDi(a)),
+    fattaDi: (a) => ['consegnata', 'nonconsegnabile', 'chiusa'].includes(statoDi(a)),
     alTocco: apri
   });
   evidenzia(selezionata);
@@ -151,16 +152,25 @@ function aggiornaContatori(filtrate, tutte) {
   const conteggio = {};
   for (const chiave of Object.keys(STATI)) conteggio[chiave] = 0;
   for (const a of filtrate) conteggio[statoDi(a)]++;
+  // Le chiuse/inesistenti non contano: né nel totale né nella barra.
+  const vive = filtrate.length - conteggio.chiusa;
+  // "Fatte" = tutte quelle non più da fare (consegnate, da sollecitare, impossibili): riempiono la barra rossa.
+  const fatte = vive - conteggio.dafare;
+  const numero = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); // 1500 -> 1.500
+  $('numero-fatte').textContent = numero(fatte);
+  $('numero-totale').textContent = numero(vive);
+  $('barra-piena').style.width = (vive ? (100 * fatte) / vive : 0) + '%';
   const box = $('contatori');
   box.replaceChildren();
   for (const chiave of Object.keys(STATI)) {
-    if (chiave === 'nonconsegnabile' && !conteggio[chiave]) continue; // compare solo se ce ne sono
+    if (chiave === 'chiusa' || (chiave !== 'dafare' && !conteggio[chiave])) continue; // compaiono solo se ce ne sono
     const voce = document.createElement('span');
     voce.className = 'contatore';
     const pallino = document.createElement('span');
     pallino.className = 'pallino';
     pallino.style.background = STATI[chiave].colore;
-    voce.append(pallino, document.createTextNode(conteggio[chiave] + ' ' + STATI[chiave].plurale));
+    const n = conteggio[chiave];
+    voce.append(pallino, document.createTextNode(numero(n) + ' ' + (n === 1 ? STATI[chiave].singolare : STATI[chiave].plurale)));
     box.append(voce);
   }
   const senzaCoordinate = tutte.filter((a) => typeof a.lat !== 'number' || typeof a.lng !== 'number').length;
@@ -175,7 +185,7 @@ function aggiornaContatori(filtrate, tutte) {
 function mostraInAttesa(numero) {
   const b = $('in-attesa');
   b.hidden = numero === 0;
-  b.textContent = '⏳ ' + numero + ' da inviare';
+  b.replaceChildren(icona('attesa', 16, 2.6), document.createTextNode(numero + ' da inviare'));
   if (numero === 0 && $('avviso').textContent.startsWith('Senza connessione')) mostraAvviso('');
   if (vista === 'elenco') ridisegnaElenco();
   if (selezionata) mostraScheda(selezionata);
@@ -192,7 +202,7 @@ function mostraAvviso(testo, morbido = false) {
 // Scelta del motivo "non consegnabile" in corso (resta anche se la scheda si ridisegna).
 let bozza = nuovaBozza();
 function nuovaBozza() {
-  return { motiviAperti: false, altroAperto: false, altroAppenaAperto: false, nota: '' };
+  return { motiviAperti: false, nota: '' };
 }
 
 function apri(id) {
@@ -240,11 +250,9 @@ function mostraScheda(id) {
       bozza.motiviAperti = true;
       mostraScheda(id);
     },
-    alScegliAltro() {
-      bozza.altroAperto = true;
-      bozza.altroAppenaAperto = true;
+    alChiudiMotivi() {
+      bozza = nuovaBozza();
       mostraScheda(id);
-      bozza.altroAppenaAperto = false;
     },
     alNota(testo) {
       bozza.nota = testo;
@@ -374,9 +382,9 @@ function ridisegnaElenco() {
   const attese = coda.inAttesa();
   const idInAttesa = new Set(attese.map((op) => (op.azione === 'nuova' ? op.dati.attivita.id : op.dati.id)));
   disegnaElenco({
-    attivita: applicaFiltri(dati.elenco()),
+    attivita: applicaStato(applicaFiltri(dati.elenco()), statoDi),
     statoDi,
-    filtro,
+    filtro: 'tutte',
     cerca: $('cerca').value,
     posizione: ultimaPosizione(),
     inAttesa: (id) => idInAttesa.has(id),
@@ -402,6 +410,17 @@ $('cerca').addEventListener('input', () => {
 });
 // "Cerca" sulla tastiera chiude la tastiera, così vedi tutto l'elenco
 $('cerca').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('cerca').blur(); });
+
+// ---------- Altezze di testata e scheda ----------
+// La testata galleggia sulla mappa: l'elenco parte sotto di lei. Il pulsante "dove sono" sta sopra la scheda.
+const radice = document.documentElement.style;
+new ResizeObserver(() => {
+  radice.setProperty('--alto-testata', $('testata').offsetHeight + 'px');
+  radice.setProperty('--alto-scheda', ($('scheda').hidden ? 0 : $('scheda').offsetHeight) + 'px');
+}).observe($('testata'));
+new ResizeObserver(() => {
+  radice.setProperty('--alto-scheda', ($('scheda').hidden ? 0 : $('scheda').offsetHeight) + 'px');
+}).observe($('scheda'));
 
 // ---------- Pulsanti e eventi ----------
 $('scheda-chiudi').addEventListener('click', () => (nuova ? annullaNuova() : chiudi()));

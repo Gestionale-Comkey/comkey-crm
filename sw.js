@@ -7,10 +7,17 @@
 // - Riquadri della mappa (OpenStreetMap): tiene quelli già visti (massimo ~1500, rinnovati dopo 7 giorni),
 //   così la mappa si vede anche con poco campo. Non scarica mai zone che non hai guardato.
 // - Le chiamate al foglio Google e a Nominatim NON passano di qui: vanno sempre in rete.
+// - Carattere Montserrat (Google Fonts): scaricato una volta e tenuto, così funziona anche senza campo.
+//
+// Cache: nomi che iniziano con "comkey-". All'aggiornamento cancella le sue cache vecchie, ma MAI quelle
+// della beta ("comkey-beta-..."), che sta a un altro indirizzo e ha le sue.
+// v2 (2026-12-11): nuova grafica. I riquadri della mappa già scaricati (mappa-v1) si tengono.
 
-const CACHE_APP = 'comkey-app-v1';
-const CACHE_LIBRERIE = 'comkey-librerie-v1';
-const CACHE_MAPPA = 'comkey-mappa-v1';
+const PREFISSO = 'comkey-';
+const PREFISSO_BETA = 'comkey-beta-';
+const CACHE_APP = PREFISSO + 'app-v2';
+const CACHE_LIBRERIE = PREFISSO + 'librerie-v2';
+const CACHE_MAPPA = PREFISSO + 'mappa-v1';
 const MAX_RIQUADRI = 1500;
 const GIORNI_RIQUADRI = 7;
 
@@ -18,7 +25,7 @@ const FILE_APP = [
   './', 'manifest.webmanifest', 'css/app.css', 'icone/icona-192.png', 'icone/icona-512.png',
   'js/app.js', 'js/api.js', 'js/archivio.js', 'js/coda.js', 'js/config.js', 'js/date.js', 'js/dati.js',
   'js/demo.js', 'js/elenco.js', 'js/filtri.js', 'js/indirizzo.js', 'js/mappa.js', 'js/posizione.js',
-  'js/scheda.js', 'js/campagne/lettere.js'
+  'js/scheda.js', 'js/icone.js', 'js/campagne/lettere.js'
 ];
 const LIBRERIE = [
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
@@ -43,7 +50,9 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
     const tenere = [CACHE_APP, CACHE_LIBRERIE, CACHE_MAPPA];
-    for (const nome of await caches.keys()) if (!tenere.includes(nome)) await caches.delete(nome);
+    for (const nome of await caches.keys()) {
+      if (nome.startsWith(PREFISSO) && !nome.startsWith(PREFISSO_BETA) && !tenere.includes(nome)) await caches.delete(nome);
+    }
     await self.clients.claim();
   })());
 });
@@ -56,7 +65,7 @@ self.addEventListener('fetch', (e) => {
   if (url.origin === self.location.origin && url.pathname.startsWith(new URL('./', self.location).pathname)) {
     if (url.pathname.endsWith('/sw.js')) return;
     e.respondWith(fileApp(req, url, e));
-  } else if (url.hostname === 'unpkg.com') {
+  } else if (url.hostname === 'unpkg.com' || url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
     e.respondWith(libreria(req));
   } else if (url.hostname === 'tile.openstreetmap.org') {
     e.respondWith(riquadro(req, e));
